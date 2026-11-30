@@ -3,6 +3,7 @@ package cli
 import (
 	"context"
 	"fmt"
+	"time"
 
 	"github.com/google/uuid"
 
@@ -23,12 +24,27 @@ func (rc *runtime) appClient(ctx context.Context) (*govee.App, error) {
 		}
 	}
 	headers := govee.AppHeaders{
-		AppVersion: "7.6.21", ClientID: cfg.ClientID, SysVersion: "31",
-		IotVersion: cfg.IotVersion, Language: "en-US", Country: "US",
-		TimeZone: "UTC",
+		AppVersion: govee.DefaultAppVersion,
+		ClientID:   cfg.ClientID,
+		SysVersion: govee.DefaultSysVersion,
+		IotVersion: cfg.IotVersion,
+		Language:   "en",
+		Country:    "US",
+		TimeZone:   localTimeZone(),
+		ClientType: govee.ClientTypeIOS,
 	}
 	_ = ctx
 	return govee.NewApp(cfg.BaseURL, cfg.Token, headers.AppVersion, headers, rc.providerOptions()...), nil
+}
+
+// localTimeZone returns the IANA zone name the app reports. Go labels the
+// host zone "Local", which is not a name Govee recognises.
+func localTimeZone() string {
+	name := time.Now().Local().Location().String()
+	if name == "" || name == "Local" {
+		return "UTC"
+	}
+	return name
 }
 
 // openAPIClient builds the official API client with the stored API key.
