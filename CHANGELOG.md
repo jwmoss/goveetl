@@ -1,6 +1,6 @@
 # Changelog
 
-## [Unreleased]
+## [1.3.0] - 2026-11-30
 
 - Send one consistent client identity. App calls reported `clientType: 0` and
   `sysVersion: 31` while login reported iOS values and the User-Agent claimed
