@@ -90,6 +90,25 @@ func TestRefreshMapsStaleTokenToSentinel(t *testing.T) {
 	}
 }
 
+// A 500 with different text is a real server fault, not a token problem, so it
+// must keep its own meaning instead of being folded into the stale-token case.
+func TestRefreshLeavesOtherServerFaultsAlone(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"status":500,"message":"database connection lost"}`))
+	}))
+	defer srv.Close()
+
+	app := NewApp(srv.URL, "tok", DefaultAppVersion, AppHeaders{})
+	_, err := app.Refresh(t.Context(), "rt")
+	if err == nil {
+		t.Fatal("Refresh accepted a 500 response")
+	}
+	if errors.Is(err, ErrStaleRefreshToken) {
+		t.Fatalf("Refresh mislabelled a server fault as a stale token: %v", err)
+	}
+}
+
 func TestRefreshRejectsResponseWithoutRotatedToken(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")

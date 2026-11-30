@@ -14,10 +14,17 @@ import (
 	"github.com/jwmoss/goveetl/internal/api"
 )
 
-// ErrStaleRefreshToken means Govee rejected the stored refresh token. The
-// backend rotates refresh tokens on every use and answers a consumed token
-// with a generic 500 "service is busy", so the status alone hides the cause.
-var ErrStaleRefreshToken = errors.New("refresh token is stale or already rotated")
+// ErrStaleRefreshToken means Govee rejected the stored refresh token with its
+// generic server error. The backend rotates refresh tokens on every use and
+// answers a consumed token with a 500 "service is busy" that names neither the
+// token nor the cause. The same text also appears on genuine faults, so the
+// message names the likely cause and the fallback action rather than asserting
+// one diagnosis.
+var ErrStaleRefreshToken = errors.New("refresh was rejected with Govee's generic server error; the usual cause is a refresh token that was already rotated, so retry once and re-login if it fails again")
+
+// genericServerError is the only 500 text tied to a consumed refresh token. A 500
+// carrying different text is treated as what it says, not as a token problem.
+const genericServerError = "service is busy"
 
 // Identity values observed from Govee Home 7.7.20 on iPadOS 15.8.5. The app
 // registers these in STORAGE_CLIENTS_DATAS and sends the header subset built
@@ -125,7 +132,7 @@ func (a *App) Refresh(ctx context.Context, refreshToken string) (session *LoginD
 	data, err := a.Do(ctx, http.MethodPost, "/bff-app/v2/account/refresh-token", nil, req)
 	if err != nil {
 		var appErr *Error
-		if errors.As(err, &appErr) && appErr.Status == http.StatusInternalServerError {
+		if errors.As(err, &appErr) && appErr.Status == http.StatusInternalServerError && strings.Contains(appErr.Message, genericServerError) {
 			return nil, fmt.Errorf("%w: %s", ErrStaleRefreshToken, appErr.Message)
 		}
 		return nil, err
@@ -134,7 +141,7 @@ func (a *App) Refresh(ctx context.Context, refreshToken string) (session *LoginD
 	if err := json.Unmarshal(data, &env); err != nil {
 		return nil, err
 	}
-	if env.Status == http.StatusInternalServerError {
+	if env.Status == http.StatusInternalServerError && strings.Contains(env.Message, genericServerError) {
 		return nil, fmt.Errorf("%w: %s", ErrStaleRefreshToken, env.Message)
 	}
 	if !env.OK() {

@@ -10,9 +10,11 @@
 - Send `Accept-Language` with a short language code (`en`), matching the app,
   and drop the duplicate `language` header.
 - Report the host time zone instead of a hardcoded `UTC`.
-- Name the real cause when a refresh token is stale. Govee rotates refresh
-  tokens on every use and answers a consumed one with a generic 500
-  "service is busy", which read as a server fault.
+- Name the likely cause when a refresh fails with Govee's generic 500
+  "service is busy". Govee rotates refresh tokens on every use and answers a
+  consumed one with that text, which read as a server fault and sent users to
+  retry instead of re-login. A 500 with any other message keeps its own meaning,
+  because the same generic text also appears on real server faults.
 - Reject a refresh response that carries no replacement refresh token.
 
 ## [1.2.3] - 2026-11-17
