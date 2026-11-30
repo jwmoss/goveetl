@@ -16,6 +16,10 @@
   retry instead of re-login. A 500 with any other message keeps its own meaning,
   because the same generic text also appears on real server faults.
 - Reject a refresh response that carries no replacement refresh token.
+- Update `github.com/gorilla/websocket` to the release containing the fix for
+  GO-2026-6278 (weak PRNG for the WebSocket mask key), and update
+  `github.com/eclipse/paho.mqtt.golang` to v1.5.2. The MQTT dependency still
+  requires websocket v1.5.3, so the websocket bump is pinned directly.
 
 ## [1.2.3] - 2026-11-17
 
