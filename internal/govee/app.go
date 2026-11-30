@@ -3,56 +3,79 @@ package govee
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"strconv"
 	"strings"
-	"time"
 
 	"github.com/google/uuid"
 
 	"github.com/jwmoss/goveetl/internal/api"
 )
 
+// ErrStaleRefreshToken means Govee rejected the stored refresh token. The
+// backend rotates refresh tokens on every use and answers a consumed token
+// with a generic 500 "service is busy", so the status alone hides the cause.
+var ErrStaleRefreshToken = errors.New("refresh token is stale or already rotated")
+
+// Identity values observed from Govee Home 7.7.20 on iPadOS 15.8.5. The app
+// registers these in STORAGE_CLIENTS_DATAS and sends the header subset built
+// next to the login path in __cstring.
+const (
+	// ClientTypeIOS is the clientType the iOS app reports. Android reports 0.
+	ClientTypeIOS = "1"
+	// DefaultAppVersion is the newest app version verified against the backend.
+	DefaultAppVersion = "7.7.20"
+	// DefaultSysVersion is an OS build string; iOS sends e.g. 15.8.5.
+	DefaultSysVersion = "15.8.5"
+)
+
 // App talks to the private REST API the Govee Home app uses (app2.govee.com
 // /bff-app/... surface) with a captured Bearer token.
 type App struct {
-	client  *api.Client
-	options []api.Option
-	// Headers mirrors AppHeader.getAppHeaders() from the app.
+	client     *api.Client
+	options    []api.Option
+	version    string
+	sysVersion string
+	// headers holds the device-identity headers verified in Govee Home
+	// 7.7.20: Content-Type, Accept-Language, clientType, appVersion,
+	// clientId, envId, iotVersion and Authorization. The iOS app has no
+	// AppHeader.getAppHeaders(); that name is from the Android client.
 	headers http.Header
 }
 
 // AppHeaders carries the fixed device-identity headers the app sends on
 // every request.
 type AppHeaders struct {
-	AppVersion string // e.g. 7.6.21
-	ClientID   string // stable device UUID
-	SysVersion string // OS release
+	AppVersion string // e.g. 7.7.20
+	ClientID   string // stable install identity
+	SysVersion string // OS build, e.g. 15.8.5
 	IotVersion string
-	Language   string // e.g. en-US
+	Language   string // short code, e.g. en
 	Country    string // e.g. US
 	TimeZone   string // e.g. America/New_York
+	ClientType string // empty means ClientTypeIOS
 }
 
 // NewApp builds the app API client against the given base URL.
 func NewApp(baseURL, token, version string, h AppHeaders, opts ...api.Option) *App {
+	v := appVersion(version)
+	sys := def(h.SysVersion, DefaultSysVersion)
 	headers := http.Header{}
-	headers.Set("timestamp", fmt.Sprint(time.Now().UnixMilli()))
 	headers.Set("country", h.Country)
-	// Evidence says "Accept-Language" (decompiled Guava constant). Some
-	// services also read "language"; send both until live-verified.
+	// The iOS app sends only Accept-Language, with a short language code
+	// ("en"), not a locale ("en-US").
 	headers.Set("Accept-Language", h.Language)
-	headers.Set("language", h.Language)
 	headers.Set("timezone", h.TimeZone)
-	headers.Set("appVersion", appVersion(version))
+	headers.Set("appVersion", v)
 	headers.Set("clientId", h.ClientID)
 	headers.Set("envId", "0") // prod run mode number
-	headers.Set("sysVersion", h.SysVersion)
+	headers.Set("sysVersion", sys)
 	headers.Set("iotVersion", def(h.IotVersion, "6"))
-	headers.Set("clientType", "0")
+	headers.Set("clientType", def(h.ClientType, ClientTypeIOS))
 	options := append([]api.Option{api.WithAuth("Authorization", "Bearer", token)}, opts...)
-	return &App{client: api.New(baseURL, options...), headers: headers, options: options}
+	return &App{client: api.New(baseURL, options...), options: options, version: v, sysVersion: sys, headers: headers}
 }
 
 func def(v, fallback string) string {
@@ -62,14 +85,14 @@ func def(v, fallback string) string {
 	return v
 }
 
-// appVersion pads a single-digit patch to two chars, matching the app's
-// AppHeader.appVersion().
+// appVersion pads a single-digit patch to two chars, matching the version
+// format the app sends.
 func appVersion(version string) string {
 	return PatchPad(version)
 }
 
-// PatchPad pads a single-digit patch segment to two chars, matching
-// AppHeader.appVersion() in the app.
+// PatchPad pads a single-digit patch segment to two chars, matching the
+// appVersion format the iOS app sends.
 func PatchPad(version string) string {
 	parts := strings.Split(version, ".")
 	if len(parts) == 3 && len(parts[2]) == 1 {
@@ -93,20 +116,32 @@ func (a *App) Do(ctx context.Context, method, path string, query map[string][]st
 	return data, nil
 }
 
-// Refresh exchanges a refresh token for a fresh bundle.
+// Refresh exchanges a refresh token for a fresh bundle. Govee returns a new
+// refreshToken in the response; callers must store it, because the presented
+// one does not stay valid.
 func (a *App) Refresh(ctx context.Context, refreshToken string) (session *LoginData, err error) {
 	defer func() { err = a.client.RedactError(err, refreshToken) }()
 	req := RefreshTokenRequest{RefreshToken: refreshToken}
 	data, err := a.Do(ctx, http.MethodPost, "/bff-app/v2/account/refresh-token", nil, req)
 	if err != nil {
+		var appErr *Error
+		if errors.As(err, &appErr) && appErr.Status == http.StatusInternalServerError {
+			return nil, fmt.Errorf("%w: %s", ErrStaleRefreshToken, appErr.Message)
+		}
 		return nil, err
 	}
 	var env Envelope[LoginData]
 	if err := json.Unmarshal(data, &env); err != nil {
 		return nil, err
 	}
+	if env.Status == http.StatusInternalServerError {
+		return nil, fmt.Errorf("%w: %s", ErrStaleRefreshToken, env.Message)
+	}
 	if !env.OK() {
 		return nil, env.Err()
+	}
+	if env.Data.RefreshToken == "" {
+		return nil, fmt.Errorf("app: refresh returned no replacement refresh token")
 	}
 	return &env.Data, nil
 }

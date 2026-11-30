@@ -1,5 +1,20 @@
 # Changelog
 
+## [Unreleased]
+
+- Send one consistent client identity. App calls reported `clientType: 0` and
+  `sysVersion: 31` while login reported iOS values and the User-Agent claimed
+  iOS. All three now report the iOS app values verified in Govee Home 7.7.20.
+- Drop the `timestamp` header. It was captured once when the client was built
+  and never updated, and the iOS app does not send it.
+- Send `Accept-Language` with a short language code (`en`), matching the app,
+  and drop the duplicate `language` header.
+- Report the host time zone instead of a hardcoded `UTC`.
+- Name the real cause when a refresh token is stale. Govee rotates refresh
+  tokens on every use and answers a consumed one with a generic 500
+  "service is busy", which read as a server fault.
+- Reject a refresh response that carries no replacement refresh token.
+
 ## [1.2.3] - 2026-11-17
 
 - Report the Govee Home authentication error code when the app service rejects a session.

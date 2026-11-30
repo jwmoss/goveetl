@@ -74,12 +74,15 @@ func (a *App) accountRequest(ctx context.Context, path string, body any) ([]byte
 		return nil, fmt.Errorf("account authentication requires HTTPS")
 	}
 	headers := a.headers.Clone()
-	headers.Set("appVersion", "7.4.10")
-	headers.Set("clientType", "1")
+	// Login runs before IoT provisioning, so it reports no IoT version yet.
 	headers.Set("iotVersion", "0")
 	// Login and verification must not send a previous account's bearer token.
 	options := append([]api.Option(nil), a.options...)
-	options = append(options, api.WithAuth("Authorization", "", ""), api.WithNoRedirects(), api.WithUserAgent("GoveeHome/7.4.10 (com.ihoment.GoVeeSensor; build:8; iOS 26.5.0) Alamofire/5.11.0"))
+	options = append(options,
+		api.WithAuth("Authorization", "", ""),
+		api.WithNoRedirects(),
+		api.WithUserAgent(fmt.Sprintf("GoveeHome/%s (com.ihoment.GoVeeSensor; build:8; iOS %s) Alamofire/5.11.0", a.version, a.sysVersion)),
+	)
 	client := api.New(a.client.BaseURL(), options...)
 	return client.DoWithHeaders(ctx, http.MethodPost, path, nil, body, headers)
 }
