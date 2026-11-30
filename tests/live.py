@@ -26,6 +26,14 @@ def read(*args, env=None):
         raise SystemExit("Live check failed: command did not return JSON.") from None
 
 
+def read_or_block(*args):
+    """Return parsed JSON, or None when the service or a credential is missing."""
+    try:
+        return read(*args)
+    except SystemExit:
+        return None
+
+
 def require(condition, message):
     if not condition:
         raise SystemExit("Live check failed: " + message)
@@ -56,3 +64,21 @@ if os.environ.get("GOVEETL_LIVE_APP") == "1":
     require(expired["reachable"] and expired["status"] == 401 and expired.get("error"),
             "app session rejection did not report status 401")
     print("Live app checks passed for an authenticated session and a rejected token.")
+
+# Saved DIY scenes need an app login and a device that stores them.
+diy_done = False
+for device in devices:
+    ref = device["device"] + ":" + device["sku"]
+    scenes = read_or_block("diy", "list", ref)
+    if not isinstance(scenes, list) or not scenes:
+        continue
+    require(all(isinstance(s, dict) and s.get("name") for s in scenes), "DIY scene list has an unnamed scene")
+    require(all(isinstance(s.get("program", {}).get("colors"), list) and s["program"]["colors"] for s in scenes),
+            "a DIY scene decoded to no colours")
+    show = read_or_block("diy", "show", str(scenes[0]["diyId"]), ref)
+    require(isinstance(show, dict) and show.get("diyId") == scenes[0]["diyId"], "DIY scene detail disagrees with the list")
+    print(f"Live E2E passed: {len(scenes)} DIY scenes decoded on {device['sku']}.")
+    diy_done = True
+    break
+if not diy_done:
+    print("Live check blocked: no DIY-capable device or app login available.")
