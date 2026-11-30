@@ -141,6 +141,7 @@ func newRootCommand(rc *runtime) *cobra.Command {
 	root.AddCommand(newRawCommand(rc))
 	root.AddCommand(newDevicesCommand(rc))
 	root.AddCommand(newScenesCommand(rc))
+	root.AddCommand(newDiyCommand(rc))
 	root.AddCommand(newControlCommand(rc))
 	root.AddCommand(newGroupsCommand(rc))
 	root.AddCommand(newAutomationsCommand(rc))

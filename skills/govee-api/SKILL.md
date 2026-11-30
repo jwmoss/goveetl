@@ -14,7 +14,7 @@ Read `AGENTS.md` before code changes. Prefer the official API for supported oper
 | Surface | Credentials | Live verification |
 | --- | --- | --- |
 | Official | Developer API key | Inventory, state, scenes/DIY lists, brightness control |
-| App | Login or imported session token | Password login, email verification, device/group lists, saved automation reads/writes |
+| App | Login or imported session token | Password login, email verification, device/group lists, saved automation reads/writes, saved DIY scene colors |
 | MQTT | App session, account ID and topic | Certificate, device topic, connection, state messages, brightness control |
 | LAN | Enable LAN Control in Govee Home | Multicast/direct discovery, state, brightness control |
 
@@ -77,6 +77,28 @@ Use the returned capability type, instance, and value with `control`.
 Scene IDs differ by device. The state response can omit the active scene ID.
 Only test a scene when its original selection is known or the light uses a
 restorable static color. State acceptance alone does not prove a visible effect.
+
+### Saved DIY scenes
+
+`scenes --diy` lists names and IDs only. `diy` reads the stored colors behind
+each ID, which the official API and MQTT never publish.
+
+```bash
+goveetl diy groups H706C --json
+goveetl diy list '<device>:<sku>'
+goveetl diy show 13649335 '<device>:<sku>' --json
+```
+
+`diy list` needs both the API key (for IDs) and an app login (for colors).
+IDs come from the `dynamic_scene` capability options; colors come from
+`POST /bff-app/v1/diy/effect-detail` with `type: 2`. That endpoint needs the
+device `goodsType` from the app device list, not the official API. A wrong
+`goodsType` returns the generic 500 "service is busy please try again later".
+
+The stored program is base64 in `diyValue.effectStr`. Byte 3 is the app Speed
+value, byte 4 is the length of the RGB table that follows. Byte 1-2 select the
+effect family and are not decoded; `effectCode` carries the app effect ID
+(10 is Marquee1). Reading scenes mutates nothing.
 
 ## LAN
 

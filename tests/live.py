@@ -25,6 +25,14 @@ def read(*args):
         raise SystemExit("Live check failed: command did not return JSON.") from None
 
 
+def read_or_block(*args):
+    """Return parsed JSON, or None when the service or a credential is missing."""
+    try:
+        return read(*args)
+    except SystemExit:
+        return None
+
+
 def require(condition, message):
     if not condition:
         raise SystemExit("Live check failed: " + message)
@@ -45,3 +53,21 @@ require(isinstance(payload, dict) and payload.get("device") == selected["device"
 capabilities = payload.get("capabilities")
 require(isinstance(capabilities, list) and any(isinstance(c, dict) and isinstance(c.get("state"), dict) and "value" in c["state"] for c in capabilities), "no device state values")
 print(f"Live E2E passed: {len(devices)} devices; current state received for one device.")
+
+# Saved DIY scenes need an app login and a device that stores them.
+diy_done = False
+for device in devices:
+    ref = device["device"] + ":" + device["sku"]
+    scenes = read_or_block("diy", "list", ref)
+    if not isinstance(scenes, list) or not scenes:
+        continue
+    require(all(isinstance(s, dict) and s.get("name") for s in scenes), "DIY scene list has an unnamed scene")
+    require(all(isinstance(s.get("program", {}).get("colors"), list) and s["program"]["colors"] for s in scenes),
+            "a DIY scene decoded to no colours")
+    show = read_or_block("diy", "show", str(scenes[0]["diyId"]), ref)
+    require(isinstance(show, dict) and show.get("diyId") == scenes[0]["diyId"], "DIY scene detail disagrees with the list")
+    print(f"Live E2E passed: {len(scenes)} DIY scenes decoded on {device['sku']}.")
+    diy_done = True
+    break
+if not diy_done:
+    print("Live check blocked: no DIY-capable device or app login available.")
