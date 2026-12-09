@@ -1,6 +1,6 @@
 # Changelog
 
-## [Unreleased]
+## [1.4.0] - 2026-12-08
 
 - Add `devices history`, which reads stored temperature and humidity samples
   through the app API and puts the newest one next to the cached
