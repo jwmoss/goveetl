@@ -1,5 +1,16 @@
 # Changelog
 
+## [Unreleased]
+
+- Add `devices history`, which reads stored temperature and humidity samples
+  through the app API and puts the newest one next to the cached
+  `lastDeviceData` entry for the same device. The official API returns sensor
+  readings with no timestamp and has no history route, so `skew_seconds` —
+  newest sample time minus `lastTime` — is the only way to tell whether Govee
+  stores a reading under its own sample stamp or the time it arrived.
+  `POST /th/rest/devices/v1/data/load` passes live; a device with no stored
+  history answers an empty list, not an error.
+
 ## [1.3.0] - 2026-11-30
 
 - Send one consistent client identity. App calls reported `clientType: 0` and
