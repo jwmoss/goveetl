@@ -14,7 +14,7 @@ Read `AGENTS.md` before code changes. Prefer the official API for supported oper
 | Surface | Credentials | Live verification |
 | --- | --- | --- |
 | Official | Developer API key | Inventory, state, scenes/DIY lists, brightness control |
-| App | Login or imported session token | Password login, email verification, device/group lists, saved automation reads/writes, saved DIY scene colors |
+| App | Login or imported session token | Password login, email verification, device/group lists, saved automation reads/writes, saved DIY scene colors, sensor sample history |
 | MQTT | App session, account ID and topic | Certificate, device topic, connection, state messages, brightness control |
 | LAN | Enable LAN Control in Govee Home | Multicast/direct discovery, state, brightness control |
 
@@ -99,6 +99,22 @@ The stored program is base64 in `diyValue.effectStr`. Byte 3 is the app Speed
 value, byte 4 is the length of the RGB table that follows. Byte 1-2 select the
 effect family and are not decoded; `effectCode` carries the app effect ID
 (10 is Marquee1). Reading scenes mutates nothing.
+
+## Sensor history
+
+The official API has no history route and its state response carries no
+timestamp. The app API stores samples and stamps each one itself.
+
+```bash
+goveetl devices history '<device>:<sku>' --limit 50 --json
+```
+
+`skew_seconds` is newest stored sample minus the cached `lastDeviceData`
+`lastTime`. Read it before claiming what `lastTime` means. Zero across a live
+sensor means Govee stores readings under their own sample stamp.
+
+`POST /th/rest/devices/v1/data/load` answers an empty `datas` list for a device
+with no history, including every light. Treat an empty list as success.
 
 ## LAN
 

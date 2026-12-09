@@ -126,6 +126,29 @@ App tokens can expire. Run `auth login` again when authentication fails.
 with status 401; use `auth login` to renew the session. Automatic refresh is not implemented.
 `auth logout` clears the stored session.
 
+## Sensor history
+
+The official API returns a sensor reading with no timestamp. The app API stores
+the sample history and stamps each sample itself. Read both and compare:
+
+```bash
+goveetl devices list --backend app --json          # find the sensor id and SKU
+goveetl devices history 'AA:BB:H5179' --limit 50 --json
+goveetl devices history 'AA:BB:H5179' --index 1440 --limit 50
+```
+
+The report puts the newest stored sample next to the cached `lastDeviceData`
+entry for the same device. `skew_seconds` is newest sample time minus
+`lastTime`. Zero means Govee stores the reading under its own sample stamp,
+not the time it arrived. `upload_rate_minutes` comes from `deviceSettings` and
+sets the expected gap between samples.
+
+Temperatures and humidity are hundredths in the raw fields. `temp_c` and
+`hum_pct` apply the divide by 100 that standalone Wi-Fi sensors use; check
+`tem_raw` before trusting the scale on gateway-bridged sensors.
+
+A device with no stored history answers an empty list, not an error.
+
 ## Govee Home automations
 
 Read automation IDs and saved device actions through the app session:

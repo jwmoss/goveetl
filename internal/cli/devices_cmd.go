@@ -21,6 +21,7 @@ func newDevicesCommand(rc *runtime) *cobra.Command {
 	cmd.AddCommand(newDevicesListCommand(rc))
 	cmd.AddCommand(newDevicesStateCommand(rc))
 	cmd.AddCommand(newDevicesCapabilitiesCommand(rc))
+	cmd.AddCommand(newDevicesHistoryCommand(rc))
 	return cmd
 }
 

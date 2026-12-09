@@ -82,3 +82,20 @@ for device in devices:
     break
 if not diy_done:
     print("Live check blocked: no DIY-capable device or app login available.")
+
+# Sensor history needs an app login. Every light answers an empty sample list,
+# which is the contract this check pins.
+history_done = False
+for device in devices:
+    ref = device["device"] + ":" + device["sku"]
+    history = read_or_block("devices", "history", ref, "--limit", "5")
+    if not isinstance(history, dict):
+        continue
+    require(history.get("device") == device["device"], "sensor history belongs to another device")
+    require(isinstance(history.get("samples"), list), "sensor history returned no sample list")
+    require(history.get("count") == len(history["samples"]), "sensor history count disagrees with its samples")
+    print(f"Live E2E passed: sensor history read on {device['sku']}; {history['count']} stored samples.")
+    history_done = True
+    break
+if not history_done:
+    print("Live check blocked: no device or app login available for a sensor history read.")
